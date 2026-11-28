@@ -49,7 +49,8 @@ MAX_STEP = 100  # metres between two samples (a quarter to a half second apart) 
 # power of the page's reference rider (the blue pacemaker) is the target the rider rode against; the level itself came from the
 # gradient. It has no room temperature and no ergometer counters; the distance is the page's own.
 ROMA_COLUMNS = {"time": "time", "seconds": "seconds", "speed_kmh": "speed", "cadence_rpm": "cadence", "distance_m": "distance",
-                "resistance": "resistance", "power_w": "power", "heart_rate_bpm": "heart rate", "reference_power_w": "target", "lap": "lap"}
+                "resistance": "resistance", "power_w": "power", "heart_rate_bpm": "heart rate", "reference_power_w": "target", "lap": "lap",
+                "altitude_m": "altitude", "grade_pct": "grade"}
 
 
 def read_log(path: Path) -> list[dict]:
@@ -146,7 +147,8 @@ def trim_idle(rows: list[dict]) -> list[dict]:
 
 def analyse(paths: list[Path], temperature: float | None, betablocker: bool, trim: bool = False, target: float | None = None) -> dict:
     runs, parts, offset, previous_end = [], [], 0.0, None
-    series = {"t": [], "power": [], "target": [], "pulse": [], "cadence": []}
+    series = {"t": [], "power": [], "target": [], "pulse": [], "cadence": [], "resistance": []}
+    profile, dist_base = [], 0.0  # roma rides: [km, altitude, minutes, speed, power, grade] per second; distance carried over the logs
     levels, distance, speed, room, pedalling = {}, 0.0, 0.0, [], []
     per_second, zones = [], [0.0] * (len(STEPS) + 1)  # the power once a second over all logs, and the time in each intensity step
     for path in paths:
@@ -157,12 +159,17 @@ def analyse(paths: list[Path], temperature: float | None, betablocker: bool, tri
         runs.append(summary(rows) | {"file": path.name, "start": rows[0]["time"][11:16], "offset": offset,
                                      "pause": (start - previous_end).total_seconds() if previous_end else None})
         parts += sections(rows, offset)
+        if "altitude" in rows[0]:
+            profile += [[round(dist_base + row["distance"] / 1000, 4), round(row["altitude"], 1), round((offset + row["seconds"]) / 60, 3),
+                         round(row["speed"], 1), round(row["power"]), round(row["grade"], 1)] for row in rows]
+            dist_base += rows[-1]["distance"] / 1000
         for row, beat, cadence in zip(rows, smooth(rows, "heart rate", SMOOTH_SECONDS, sensor=True), smooth(rows, "cadence", CADENCE_SECONDS)):
             series["t"].append(round((offset + row["seconds"]) / 60, 3))
             series["power"].append(row["power"])
             series["target"].append(row["target"])
             series["pulse"].append(beat)
             series["cadence"].append(cadence)
+            series["resistance"].append(row.get("resistance"))
         for key in series:  # a gap, so the curves of two logs are not joined
             series[key].append(None)
         for a, b in zip(rows, rows[1:]):
@@ -206,6 +213,7 @@ def analyse(paths: list[Path], temperature: float | None, betablocker: bool, tri
         "curve": [{"seconds": span, "power": best_mean(per_second, span)[0]} for span in CURVE if span <= len(per_second)],
         # Measured during the ride if the log has it, otherwise whatever was passed in.
         "temperature": mean(room) if room else temperature,
+        "profile": profile,
         "levels": [{"target": target, "seconds": level["seconds"], "power": level["work"] / level["seconds"],
                     "pulse": mean(level["pulse"]) if level["pulse"] else None} for target, level in sorted(levels.items())],
     }
@@ -346,6 +354,8 @@ PAGE = """<!doctype html>
   <div class="card"><h2>Eintrag im Trainingslog</h2><div class="note" id="entry-note"></div><div class="scroll"><table id="entry"></table></div></div>
 </section>
 <section class="card"><h2>Leistung im Verlauf</h2><div class="note">Ist und Vorgabe über die gefahrene Zeit</div><div class="plot" id="power"></div></section>
+<section class="card" id="elevation-card"><h2>Höhenprofil</h2><div class="note">Höhe über der gefahrenen Strecke, Tempo auf der rechten Achse; Maus oder Finger über den Verlauf für Zeit, Steigung, Leistung und Tempo</div><div class="plot" id="elevation"></div></section>
+<section class="card" id="resistance-card"><h2>Widerstand und Trittfrequenz über die Zeit</h2><div class="note">Stufe am Ergometer sekundengenau (links), Trittfrequenz als gleitendes Mittel über __CADENCE__ Sekunden (rechts)</div><div class="plot low" id="resistance"></div></section>
 <section class="pair">
   <div class="card"><h2>Puls im Verlauf</h2><div class="note">Gleitendes Mittel über __SMOOTH__ Sekunden</div><div class="plot low" id="pulse"></div></div>
   <div class="card"><h2>Trittfrequenz im Verlauf</h2><div class="note">Gleitendes Mittel über __CADENCE__ Sekunden</div><div class="plot low" id="cadence"></div></div>
@@ -471,6 +481,32 @@ function draw() {
     { name: "Spitze", x: mid, y: D.sections.map((s) => s.power_max), mode: "markers", marker: { color: surface, size: 8, line: { color: s1, width: 2 } },
       hovertemplate: "Spitze %{y:.0f} W<extra></extra>" },
   ], { ...base, hovermode: "closest", margin: { ...base.margin, b: 70 }, yaxis: { ...axis, title: title("Leistung (W)"), rangemode: "tozero" } }, config);
+  // roma rides: the elevation profile (altitude over distance, speed on the right axis) and resistance with cadence
+  document.getElementById("elevation-card").hidden = !D.profile.length;
+  document.getElementById("resistance-card").hidden = !D.series.resistance.some((v) => v !== null);
+  if (D.profile.length) {
+    Plotly.react("elevation", [
+      { name: "Höhe", x: D.profile.map((r) => r[0]), y: D.profile.map((r) => r[1]), customdata: D.profile.map((r) => [clock(r[2] * 60), r[5], r[4]]), mode: "lines",
+        line: { color: strong, width: 2 }, fill: "tozeroy", fillcolor: "rgba(47,111,191,0.18)",
+        hovertemplate: "%{customdata[0]} · %{y:.0f} m · Steigung %{customdata[1]:+.1f} %<extra>Höhe</extra>" },
+      { name: "Tempo", x: D.profile.map((r) => r[0]), y: D.profile.map((r) => r[3]), yaxis: "y2", mode: "lines", line: { color: s2, width: 2 },
+        hovertemplate: "%{y:.1f} km/h<extra>Tempo</extra>" },
+    ], { ...base, hovermode: "x unified", showlegend: true, margin: { ...base.margin, b: 70, r: 56 },
+         legend: { orientation: "h", x: 0, y: -0.24, font: { color: ink } },
+         yaxis: { ...axis, title: title("Höhe (m ü. NN)"), range: [Math.min(...D.profile.map((r) => r[1])) - 3, Math.max(...D.profile.map((r) => r[1])) + 3] },
+         yaxis2: { overlaying: "y", side: "right", showgrid: false, zeroline: false, title: title("Tempo (km/h)"), rangemode: "tozero",
+                   tickfont: { color: s2, size: 12 }, titlefont: { color: s2 } },
+         xaxis: { ...axis, title: title("Distanz (km)"), range: [0, D.profile.at(-1)[0]], showgrid: false, hoverformat: ".2f" } }, config);
+  }
+  if (D.series.resistance.some((v) => v !== null)) {
+    Plotly.react("resistance", [
+      { name: "Stufe", x: D.series.t, y: D.series.resistance, mode: "lines", connectgaps: false, line: { color: s1, width: 2, shape: "hv" }, hovertemplate: "%{y:.0f}. Stufe<extra></extra>" },
+      { name: "Trittfrequenz", x: D.series.t, y: D.series.cadence, yaxis: "y2", mode: "lines", connectgaps: false, line: { color: s2, width: 2 }, hovertemplate: "%{y:.0f} rpm<extra></extra>" },
+    ], { ...base, margin: { ...base.margin, b: 70, r: 56 }, yaxis: { ...axis, title: title("Stufe"), dtick: 1 },
+         yaxis2: { overlaying: "y", side: "right", showgrid: false, zeroline: false, title: title("Trittfrequenz (rpm)"), rangemode: "tozero",
+                   tickfont: { color: s2, size: 12 }, titlefont: { color: s2 } },
+         xaxis: { ...axis, title: title("Gefahrene Zeit (min)"), range: [0, D.seconds / 60], showgrid: false, hoverformat: ".1f" } }, config);
+  }
   // the FTP as a dashed line across the power curve; the intensity steps coloured as in the calendar
   const ftp = { shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: D.ftp, y1: D.ftp, line: { color: s2, width: 2, dash: "dash" } }],
                 annotations: [{ xref: "paper", x: 1, xanchor: "left", y: D.ftp, text: ` FTP ${n(D.ftp)} W`, showarrow: false, font: { color: ink, size: 12 } }] };
