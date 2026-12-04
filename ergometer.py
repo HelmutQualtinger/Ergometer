@@ -707,14 +707,23 @@ def site_file(rest: str) -> Path | None:
     return path if path.is_relative_to(root) and path.is_file() else None
 
 
+class PanelServer(ThreadingHTTPServer):
+    """One socket for IPv4 and IPv6: the Mac resolves its own .local name to ::1 and fe80:: addresses first."""
+    address_family = socket.AF_INET6
+
+    def server_bind(self):
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+
 def start_panel(port: int, open_browser: bool = True):
     # The panel listens in the whole local network, so a phone can be the remote control at the
     # ergometer: anyone in that network can open it. The QR code only saves typing the address.
     update_companion(port)
-    server = ThreadingHTTPServer(("0.0.0.0", port), PanelHandler)
+    server = PanelServer(("::", port), PanelHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     if TLS["context"]:
-        secure = ThreadingHTTPServer(("0.0.0.0", port + 1), PanelHandler)
+        secure = PanelServer(("::", port + 1), PanelHandler)
         # The handshake happens in the request's thread, so a stalled client cannot block the others.
         secure.socket = TLS["context"].wrap_socket(secure.socket, server_side=True, do_handshake_on_connect=False)
         secure.handle_error = lambda request, client: None  # refused certificates, plain HTTP on this port

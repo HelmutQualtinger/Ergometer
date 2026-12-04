@@ -1427,8 +1427,10 @@ static void *http_accept(void *argument) {
 }
 
 static int listen_on(int port) {
-    int server = socket(AF_INET, SOCK_STREAM, 0);
-    struct sockaddr_in everywhere = {.sin_family = AF_INET, .sin_port = htons((uint16_t)port), .sin_addr.s_addr = htonl(INADDR_ANY)};
+    /* One socket for IPv4 and IPv6: the Mac resolves its own .local name to ::1 and fe80:: addresses first. */
+    int server = socket(AF_INET6, SOCK_STREAM, 0);
+    struct sockaddr_in6 everywhere = {.sin6_family = AF_INET6, .sin6_port = htons((uint16_t)port), .sin6_addr = in6addr_any};
+    setsockopt(server, IPPROTO_IPV6, IPV6_V6ONLY, &(int){0}, sizeof(int));
     setsockopt(server, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int));
     if (server < 0 || bind(server, (struct sockaddr *)&everywhere, sizeof everywhere) || listen(server, 16)) {
         fprintf(stderr, "Panel on port %d: %s\n", port, strerror(errno));
