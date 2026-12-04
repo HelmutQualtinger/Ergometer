@@ -53,10 +53,21 @@ ROMA_COLUMNS = {"time": "time", "seconds": "seconds", "speed_kmh": "speed", "cad
                 "altitude_m": "altitude", "grade_pct": "grade"}
 
 
+# A ride saved by the Donauinsel page (donauinsel_log_<date>_<time>.csv, German column names, UTF-8 with a byte order mark, one row
+# per second, no target and no resistance level, pulse empty until the strap is read): the same columns under the names of a log.
+DONAU_COLUMNS = {"uhrzeit": "time", "zeit_s": "seconds", "geschwindigkeit_kmh": "speed", "trittfrequenz_upm": "cadence", "strecke_m": "distance",
+                 "leistung_w": "power", "puls_bpm": "heart rate", "hoehe_m_ue_a": "altitude", "steigung_prozent": "grade"}
+
+
 def read_log(path: Path) -> list[dict]:
-    with path.open(newline="") as file:
+    with path.open(newline="", encoding="utf-8-sig") as file:
         reader = csv.DictReader(file)
-        if "distance_m" in (reader.fieldnames or []):
+        if "zeit_s" in (reader.fieldnames or []):
+            rows = [{name: value if name == "time" else float(value or 0) for key, name in DONAU_COLUMNS.items() if (value := row.get(key)) is not None}
+                    for row in reader]
+            for row in rows:
+                row.setdefault("target", 0.0)
+        elif "distance_m" in (reader.fieldnames or []):
             rows = [{name: value if name == "time" else float(value or 0) for key, name in ROMA_COLUMNS.items() if (value := row.get(key)) is not None}
                     for row in reader]
             for row in rows:
