@@ -165,7 +165,8 @@ def analyse(paths: list[Path], temperature: float | None, betablocker: bool, tri
     for path in paths:
         rows = trim_idle(read_log(path)) if trim else read_log(path)
         if target:  # a ride without a target (a free ride, the level set by an app) measured against one given afterwards
-            rows = [row | {"target": target} if not row["target"] else row for row in rows]
+            # one section per 5 minutes, so the section chart and tables say something about a ride with a single target
+            rows = [row | {"target": target, "lap": int(row["seconds"] // 300)} if not row["target"] else row for row in rows]
         start = datetime.fromisoformat(rows[0]["time"])
         runs.append(summary(rows) | {"file": path.name, "start": rows[0]["time"][11:16], "offset": offset,
                                      "pause": (start - previous_end).total_seconds() if previous_end else None})
