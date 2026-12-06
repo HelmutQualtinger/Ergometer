@@ -258,8 +258,10 @@ def file_in_training(row: dict, rr: str | None, note: str | None) -> tuple[dict,
         if all(logged.get(key) == row[key] for key in same):
             # A blood pressure that is given after the ride was filed is added to its row, a note replaces its comment.
             changed = False
-            if rr and not logged.get("RR_training"):
+            if rr and logged.get("RR_training") != rr:  # also a corrected reading replaces the one filed
                 logged["RR_training"], changed = rr, True
+            if row.get("Temperatur_C") and not logged.get("Temperatur_C"):
+                logged["Temperatur_C"], changed = row["Temperatur_C"], True
             if note is not None and logged.get("Kommentar") != note:
                 logged["Kommentar"], changed = note, True
             if changed:
@@ -310,6 +312,115 @@ def regenerate_training_pdf() -> None:
     sys.path.insert(0, str(ADD_TRAINING.parent))
     import add_training
     add_training.regenerate_pdf(TRAINING / "training.html", TRAINING / "training.pdf")
+
+
+# English version of the page (--lang en): German fragment -> English, applied to PAGE in this order (longer ones first).
+ENGLISH = [
+    ('<html lang="de">', '<html lang="en">'), ('"de-DE"', '"en-US"'),
+    ("<title>Lauf __DATE__</title>", "<title>Ride __DATE__</title>"), ("<h1>Lauf vom __DATE__</h1>", "<h1>Ride of __DATE__</h1>"),
+    ("← Trainingskalender", "← Training calendar"), ("Trainingsübersicht", "Training overview"),
+    ("Beste mittlere Leistung je Dauer", "Best mean power by duration"),
+    ("Höchster Mittelwert, der in dieser Fahrt so lange gehalten wurde", "Highest mean held for that long in this ride"),
+    ("Zeit je Intensitätsstufe", "Time per intensity step"), ("Stufen des Kalenders: Leistung als Anteil der FTP von", "Calendar steps: power as a share of the FTP of"),
+    ("Ist gegen Vorgabe je Abschnitt", "Actual against target per section"),
+    ("Mittlere Leistung jedes Abschnitts mit gleicher Vorgabe, dazu der höchste Einzelwert", "Mean power of each section with the same target, plus the highest single value"),
+    ("<h2>Abschnitte</h2>", "<h2>Sections</h2>"), ("Fett: die harten Abschnitte", "Bold: the hard sections"), ("Nach Vorgabestufe", "By target level"),
+    ("Alle Abschnitte mit derselben Zielleistung zusammengenommen", "All sections with the same target power taken together"),
+    ("Aufzeichnungen", "Recordings"), ("Kalorien: Arbeit am Pedal bei", "Calories: work at the pedal at"), ("% Wirkungsgrad, wie im Trainingslog.", "% efficiency, as in the training log."),
+    ("Eintrag im Trainingslog", "Entry in the training log"), ("Beobachtungen", "Observations"), ("Bewertung", "Assessment"),
+    ("Leistung im Verlauf", "Power over time"), ("Ist und Vorgabe über die gefahrene Zeit", "Actual and target over the ridden time"),
+    ("Höhenprofil", "Elevation profile"),
+    ("Höhe über der gefahrenen Strecke, Tempo auf der rechten Achse; Maus oder Finger über den Verlauf für Zeit, Steigung, Leistung und Tempo",
+     "Altitude over the distance ridden, speed on the right axis; hover or touch the curve for time, grade, power and speed"),
+    ("Widerstand und Trittfrequenz über die Zeit", "Resistance and cadence over time"),
+    ("Stufe am Ergometer sekundengenau (links), Trittfrequenz als gleitendes Mittel über", "Level on the ergometer per second (left), cadence as a moving mean over"),
+    ("Puls im Verlauf", "Pulse over time"), ("Trittfrequenz im Verlauf", "Cadence over time"),
+    ("Gleitendes Mittel über __SMOOTH__ Sekunden", "Moving mean over __SMOOTH__ seconds"), ("Gleitendes Mittel über __CADENCE__ Sekunden", "Moving mean over __CADENCE__ seconds"),
+    ("Sekunden (rec", "seconds (rec"),
+    # script
+    ("Aufzeichnung${D.runs.length > 1 ? \"en\" : \"\"}, Start ${D.runs.map((run) => run.start).join(\" und \")} Uhr", "recording${D.runs.length > 1 ? \"s\" : \"\"}, start ${D.runs.map((run) => run.start).join(\" and \")}"),
+    (" · nicht aufgezeichnet dazwischen: ", " · not recorded in between: "), ('"davor" : "danach"', '"before" : "after"'),
+    ('"Gesamtzeit"', '"Total time"'), ("ohne Aufzeichnung + ", "unrecorded + "), (" aufgezeichnet`", " recorded`"), ('"Energie gesamt"', '"Total energy"'), (" vom Display + ", " from the display + "),
+    ('"Aufgezeichnet"', '"Recorded"'), ('"Gefahrene Zeit"', '"Ridden time"'), ('"Durchschnittsleistung"', '"Mean power"'), ("höchster Wert", "highest value"),
+    ('"Arbeit"', '"Work"'), ("etwa ${n(D.kcal)} kcal", "about ${n(D.kcal)} kcal"), ('"Höchster Puls"', '"Highest pulse"'), ("unter Betablocker", "on a beta blocker"),
+    ('"Trittfrequenz", n(D.cadence)', '"Cadence", n(D.cadence)'), ("`bis ${n(D.speed_max, 1)} km/h`", "`up to ${n(D.speed_max, 1)} km/h`"), ('"Raumtemperatur"', '"Room temperature"'),
+    ("harte Abschnitte gefahren</b> (Vorgabe ${targets.map((t) => n(t)).join(\" bis \")} W), im Mittel ${n(mean(work, \"power\"))} W bei ${n(mean(work, \"cadence\"))} Umdrehungen.",
+     "hard sections ridden</b> (target ${targets.map((t) => n(t)).join(\" to \")} W), mean ${n(mean(work, \"power\"))} W at ${n(mean(work, \"cadence\"))} rpm."),
+    ("In ${slow.length} davon kam die Zielleistung spät:</b> erst nach mehr als 5 Sekunden oder gar nicht (Abschnitt ${slow.map((s) => s.nr).join(\", \")}).",
+     "In ${slow.length} of them the target power came late:</b> after more than 5 seconds or not at all (section ${slow.map((s) => s.nr).join(\", \")})."),
+    ("Die Zielleistung war jeweils nach höchstens ${n(Math.max(...work.map((s) => s.reached)), 0)} Sekunden erreicht.", "The target power was reached within ${n(Math.max(...work.map((s) => s.reached)), 0)} seconds each time."),
+    ("Abschnitte schossen über:</b> Spitzen bis ${n(Math.max(...over.map((s) => s.power_max)))} W bei ${n(mean(over, \"cadence\"))} Umdrehungen im Mittel",
+     "sections overshot:</b> peaks up to ${n(Math.max(...over.map((s) => s.power_max)))} W at a mean of ${n(mean(over, \"cadence\"))} rpm"),
+    ("; in den übrigen waren es ${n(mean(work.filter((s) => !over.includes(s)), \"cadence\"))} Umdrehungen.", "; in the others it was ${n(mean(work.filter((s) => !over.includes(s)), \"cadence\"))} rpm."),
+    (" von ${clock(D.seconds)} min bei der FTP (${n(D.ftp)} W) oder darüber</b>, ", " of ${clock(D.seconds)} min at FTP (${n(D.ftp)} W) or above</b>, "),
+    (" min ab ${n(__STEPS__.at(-2) * 100)} % der FTP.", " min from ${n(__STEPS__.at(-2) * 100)} % of FTP."),
+    ("Höchster Einzelwert ${n(D.power_max)} W</b> bei ${clock(D.peak_at)} min, als die Vorgabe ${n(D.peak_target)} W war", "Highest single value ${n(D.power_max)} W</b> at ${clock(D.peak_at)} min, when the target was ${n(D.peak_target)} W"),
+    (" – ein Ausschlag am Wechsel, kein gehaltener Wert.", " – a spike at the change, not a held value."),
+    ('"Davor" : "Danach"', '"Before" : "After"'), (" min ohne Aufzeichnung</b> mit ${n(U.kcal)} kcal, daraus etwa ${n(U.power)} W und ${n(U.kj)} kJ${U.pulse ? ` und Puls ${n(U.pulse)}` : \"\"}, wie das Display sie zeigte; in den Kurven und Abschnitten fehlt dieser Teil.",
+     " min without recording</b> with ${n(U.kcal)} kcal, about ${n(U.power)} W and ${n(U.kj)} kJ${U.pulse ? ` and pulse ${n(U.pulse)}` : \"\"}, as the display showed; this part is missing from the curves and sections."),
+    ("Puls bis ${n(D.pulse_max)} bpm.</b> Unter Betablocker bewegt er sich kaum und sagt nichts über die Belastung.", "Pulse up to ${n(D.pulse_max)} bpm.</b> On a beta blocker it hardly moves and says nothing about the load."),
+    ("Puls bis ${n(D.pulse_max)} bpm</b>", "Pulse up to ${n(D.pulse_max)} bpm</b>"), (", in den harten Abschnitten im Mittel ", ", in the hard sections a mean of "),
+    ("in training_log.csv${D.entry_new ? \", eben angelegt\" : \", war schon eingetragen\"}", "in training_log.csv${D.entry_new ? \", just added\" : \", was already there\"}"),
+    ("`Nr. ${E.Nr} ", "`No. ${E.Nr} "), ("Noch nicht eingetragen: so würde die Zeile aussehen.", "Not filed yet: this is how the row would look."),
+    ('["Datum"', '["Date"'), ('["Dauer"', '["Duration"'), ('"RR nach Training"', '"BP after training"'), ('"Distanz, Trittfrequenz"', '"Distance, cadence"'), ('"Kommentar"', '"Comment"'),
+    ("Nicht aufgezeichnet</td>", "Not recorded</td>"), ("Nr. ${D.unrecorded_entry.Nr}, eigene Zeile", "No. ${D.unrecorded_entry.Nr}, own row"), ("noch nicht eingetragen", "not filed yet"), ("(aus kcal geschätzt)", "(estimated from kcal)"),
+    ("<th>Nr.</th><th>ab</th><th>Dauer</th><th>Vorgabe</th><th>Ø Ist</th><th>Spitze</th>", "<th>No.</th><th>from</th><th>Duration</th><th>Target</th><th>Ø Actual</th><th>Peak</th>"),
+    ("<th>Vorgabe</th><th>Zeit</th><th>Ø Ist</th><th>Ø Puls</th>", "<th>Target</th><th>Time</th><th>Ø Actual</th><th>Ø Pulse</th>"),
+    ("<th>Start</th><th>Dauer</th><th>Ø Leistung</th><th>Arbeit</th><th>kcal</th><th>Puls Ø / max</th>", "<th>Start</th><th>Duration</th><th>Ø Power</th><th>Work</th><th>kcal</th><th>Pulse Ø / max</th>"),
+    ('row(["Nicht aufgezeichnet"', 'row(["Not recorded"'), ('row(["Zusammen"', 'row(["Total"'), ("${run.start} Uhr", "${run.start}"),
+    ('title("Gefahrene Zeit (min)")', 'title("Ridden time (min)")'), ("`Lücke ${clock(run.pause)} min`", "`Gap ${clock(run.pause)} min`"),
+    ('name: "Ist"', 'name: "Actual"'), ("<extra>Ist</extra>", "<extra>Actual</extra>"), ('name: "Vorgabe"', 'name: "Target"'), ("<extra>Vorgabe</extra>", "<extra>Target</extra>"),
+    ('title("Leistung (W)")', 'title("Power (W)")'), ('title("Puls (bpm)")', 'title("Pulse (bpm)")'), ('title("Trittfrequenz (rpm)")', 'title("Cadence (rpm)")'),
+    ('name: "Ø Ist"', 'name: "Ø Actual"'), ("Abschnitt %{customdata[0]}: %{y:.0f} W (Vorgabe %{customdata[1]} W)", "Section %{customdata[0]}: %{y:.0f} W (target %{customdata[1]} W)"),
+    ('name: "Spitze"', 'name: "Peak"'), ("Spitze %{y:.0f} W", "Peak %{y:.0f} W"),
+    ('name: "Höhe"', 'name: "Altitude"'), ("Steigung %{customdata[1]:+.1f} %<extra>Höhe</extra>", "grade %{customdata[1]:+.1f} %<extra>Altitude</extra>"),
+    ('name: "Tempo"', 'name: "Speed"'), ("<extra>Tempo</extra>", "<extra>Speed</extra>"), ('title("Höhe (m ü. NN)")', 'title("Altitude (m a.s.l.)")'), ('title("Tempo (km/h)")', 'title("Speed (km/h)")'),
+    ('title("Distanz (km)")', 'title("Distance (km)")'), ('name: "Stufe"', 'name: "Level"'), ("%{y:.0f}. Stufe", "level %{y:.0f}"), ('title("Stufe")', 'title("Level")'),
+    ('name: "Trittfrequenz"', 'name: "Cadence"'), ('title("Dauer")', 'title("Duration")'), ("`unter ${n(edges[0] * 100)} %`", "`below ${n(edges[0] * 100)} %`"), ("`ab ${n(edges[last - 1] * 100)} %`", "`from ${n(edges[last - 1] * 100)} %`"),
+    ("min (%{customdata[1]} % der Fahrt)", "min (%{customdata[1]} % of the ride)"), ('title("Zeit (min)")', 'title("Time (min)")'), ('title("Anteil der FTP")', 'title("Share of FTP")'),
+    (" min ohne Aufzeichnung", " min without recording"),
+]
+
+
+# Italian version (--lang it): the values for the German keys of ENGLISH, in the same order.
+ITALIAN = list(zip((german for german, _ in ENGLISH), [
+    '<html lang="it">', '"it-IT"', "<title>Giro __DATE__</title>", "<h1>Giro del __DATE__</h1>", "← Calendario degli allenamenti", "Panoramica degli allenamenti",
+    "Migliore potenza media per durata", "Media più alta mantenuta così a lungo in questo giro", "Tempo per livello di intensità", "Livelli del calendario: potenza come quota dell'FTP di",
+    "Effettivo contro obiettivo per sezione", "Potenza media di ogni sezione con lo stesso obiettivo, più il valore singolo più alto", "<h2>Sezioni</h2>", "Grassetto: le sezioni dure",
+    "Per livello obiettivo", "Tutte le sezioni con la stessa potenza obiettivo messe insieme", "Registrazioni", "Calorie: lavoro al pedale con un rendimento del", "% di rendimento, come nel registro degli allenamenti.",
+    "Voce nel registro degli allenamenti", "Osservazioni", "Valutazione", "Potenza nel tempo", "Effettivo e obiettivo sul tempo pedalato", "Profilo altimetrico",
+    "Quota sulla distanza percorsa, velocità sull'asse destro; passa il mouse o il dito sulla curva per tempo, pendenza, potenza e velocità",
+    "Resistenza e cadenza nel tempo", "Livello sull'ergometro al secondo (a sinistra), cadenza come media mobile su", "Polso nel tempo", "Cadenza nel tempo",
+    "Media mobile su __SMOOTH__ secondi", "Media mobile su __CADENCE__ secondi", "secondi (rec",
+    'registrazion${D.runs.length > 1 ? "i" : "e"}, inizio ${D.runs.map((run) => run.start).join(" e ")}', " · non registrato nel mezzo: ", '"prima" : "dopo"', '"Tempo totale"', "non registrato + ", " registrato`",
+    '"Energia totale"', " dal display + ", '"Registrato"', '"Tempo pedalato"', '"Potenza media"', "valore massimo", '"Lavoro"', "circa ${n(D.kcal)} kcal", '"Polso massimo"', "con beta-bloccante",
+    '"Cadenza", n(D.cadence)', "`fino a ${n(D.speed_max, 1)} km/h`", '"Temperatura ambiente"',
+    'sezioni dure pedalate</b> (obiettivo ${targets.map((t) => n(t)).join(" – ")} W), in media ${n(mean(work, "power"))} W a ${n(mean(work, "cadence"))} giri.',
+    'In ${slow.length} di esse la potenza obiettivo è arrivata tardi:</b> dopo più di 5 secondi o mai (sezione ${slow.map((s) => s.nr).join(", ")}).',
+    "La potenza obiettivo è stata raggiunta ogni volta entro ${n(Math.max(...work.map((s) => s.reached)), 0)} secondi.",
+    'sezioni hanno superato l\'obiettivo:</b> picchi fino a ${n(Math.max(...over.map((s) => s.power_max)))} W con una media di ${n(mean(over, "cadence"))} giri',
+    '; nelle altre erano ${n(mean(work.filter((s) => !over.includes(s)), "cadence"))} giri.',
+    " di ${clock(D.seconds)} min all'FTP (${n(D.ftp)} W) o sopra</b>, ", " min da ${n(__STEPS__.at(-2) * 100)} % dell'FTP.",
+    "Valore singolo più alto ${n(D.power_max)} W</b> a ${clock(D.peak_at)} min, quando l'obiettivo era ${n(D.peak_target)} W", " – un picco al cambio, non un valore mantenuto.",
+    '"Prima" : "Dopo"',
+    ' min senza registrazione</b> con ${n(U.kcal)} kcal, circa ${n(U.power)} W e ${n(U.kj)} kJ${U.pulse ? ` e polso ${n(U.pulse)}` : ""}, come mostrava il display; questa parte manca nelle curve e nelle sezioni.',
+    "Polso fino a ${n(D.pulse_max)} bpm.</b> Con il beta-bloccante si muove appena e non dice nulla sullo sforzo.", "Polso fino a ${n(D.pulse_max)} bpm</b>", ", nelle sezioni dure in media ",
+    'in training_log.csv${D.entry_new ? ", appena aggiunta" : ", era già registrata"}', "`N. ${E.Nr} ", "Non ancora registrato: così sarebbe la riga.",
+    '["Data"', '["Durata"', '"PA dopo l\'allenamento"', '"Distanza, cadenza"', '"Commento"', "Non registrato</td>", "N. ${D.unrecorded_entry.Nr}, riga propria", "non ancora registrato", "(stimato dalle kcal)",
+    "<th>N.</th><th>da</th><th>Durata</th><th>Obiettivo</th><th>Ø Effettivo</th><th>Picco</th>", "<th>Obiettivo</th><th>Tempo</th><th>Ø Effettivo</th><th>Ø Polso</th>",
+    "<th>Inizio</th><th>Durata</th><th>Ø Potenza</th><th>Lavoro</th><th>kcal</th><th>Polso Ø / max</th>", 'row(["Non registrato"', 'row(["Totale"', "${run.start}",
+    'title("Tempo pedalato (min)")', "`Interruzione ${clock(run.pause)} min`", 'name: "Effettivo"', "<extra>Effettivo</extra>", 'name: "Obiettivo"', "<extra>Obiettivo</extra>",
+    'title("Potenza (W)")', 'title("Polso (bpm)")', 'title("Cadenza (rpm)")', 'name: "Ø Effettivo"', "Sezione %{customdata[0]}: %{y:.0f} W (obiettivo %{customdata[1]} W)",
+    'name: "Picco"', "Picco %{y:.0f} W", 'name: "Quota"', "pendenza %{customdata[1]:+.1f} %<extra>Quota</extra>", 'name: "Velocità"', "<extra>Velocità</extra>",
+    'title("Quota (m s.l.m.)")', 'title("Velocità (km/h)")', 'title("Distanza (km)")', 'name: "Livello"', "livello %{y:.0f}", 'title("Livello")', 'name: "Cadenza"', 'title("Durata")',
+    "`sotto il ${n(edges[0] * 100)} %`", "`da ${n(edges[last - 1] * 100)} %`", "min (%{customdata[1]} % del giro)", 'title("Tempo (min)")', 'title("Quota dell\'FTP")', " min senza registrazione",
+]))
+
+
+def translate(page: str, language: str) -> str:
+    for german, other in {"en": ENGLISH, "it": ITALIAN}[language]:
+        page = page.replace(german, other)
+    return page
 
 
 PAGE = """<!doctype html>
@@ -559,6 +670,9 @@ def main():
     parser.add_argument("--unrecorded-before", action="store_true", help="the --unrecorded part was ridden before the logs, not after")
     parser.add_argument("--target", type=float, help="a target power in watts for the stretches of the logs that had none (a free ride)")
     parser.add_argument("--trim-idle", action="store_true", help="drop the standing before the first and after the last pedal stroke of each log")
+    parser.add_argument("--assessment-en", action="append", default=[], help="the assessment paragraphs for the English page (--lang en)")
+    parser.add_argument("--assessment-it", action="append", default=[], help="the assessment paragraphs for the Italian page (--lang it)")
+    parser.add_argument("--lang", choices=["de", "en", "it"], default="de", help="en or it: also write the page in English (ride-<start>.html) or Italian (giro-<start>.html) next to the German one")
     parser.add_argument("--assessment", action="append", default=[], help="a paragraph of assessment for the page, in words; repeat for more paragraphs")
     args = parser.parse_args()
 
@@ -583,8 +697,18 @@ def main():
     # lauf-<yy-mm-dd-hh-mm-ss>.html from the start of the ride, as the calendar expects, also for a roma-ride-*.csv
     out = paths[0].with_name(paths[0].stem.replace("log-", "lauf-") + ".html" if paths[0].stem.startswith("log-") else
                              f"lauf-{first[2:4]}-{first[5:7]}-{first[8:10]}-{first[11:13]}-{first[14:16]}-{first[17:19]}.html")
-    out.write_text(PAGE.replace("__DATE__", date).replace("__SMOOTH__", str(SMOOTH_SECONDS)).replace("__CADENCE__", str(CADENCE_SECONDS)).replace("__OVERSHOOT__", str(OVERSHOOT)).replace("__FTP__", f"{FTP:g}").replace("__STEPS__", json.dumps(STEPS))
-                   .replace("__EFFICIENCY__", f"{EFFICIENCY * 100:.0f}").replace("__DATA__", json.dumps(result)))
+    def render(page, data, when):
+        return (page.replace("__DATE__", when).replace("__SMOOTH__", str(SMOOTH_SECONDS)).replace("__CADENCE__", str(CADENCE_SECONDS)).replace("__OVERSHOOT__", str(OVERSHOOT))
+                .replace("__FTP__", f"{FTP:g}").replace("__STEPS__", json.dumps(STEPS)).replace("__EFFICIENCY__", f"{EFFICIENCY * 100:.0f}").replace("__DATA__", json.dumps(data)))
+
+    out.write_text(render(PAGE, result, date))
+
+    if args.lang != "de":
+        prefix, words = {"en": ("ride", args.assessment_en), "it": ("giro", args.assessment_it)}[args.lang]
+        data = {**result, "assessment": words or result["assessment"]}
+        target_page = out.with_name(out.name.replace("lauf-", prefix + "-", 1))
+        target_page.write_text(render(translate(PAGE, args.lang), data, date.replace(" Uhr", "")))
+        print(f"{args.lang} page: {target_page}")
 
     for run in result["runs"]:
         print(f"{run['file']}  {run['seconds']:5.0f} s  {run['power']:4.0f} W  {run['kj']:4.0f} kJ  pulse max {run['pulse_max'] or 0:.0f}")
