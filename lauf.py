@@ -332,8 +332,8 @@ ENGLISH = [
     ("Höhenprofil", "Elevation profile"),
     ("Höhe über der gefahrenen Strecke, Tempo auf der rechten Achse; Maus oder Finger über den Verlauf für Zeit, Steigung, Leistung und Tempo",
      "Altitude over the distance ridden, speed on the right axis; hover or touch the curve for time, grade, power and speed"),
-    ("Widerstand und Trittfrequenz über die Zeit", "Resistance and cadence over time"),
-    ("Stufe am Ergometer sekundengenau (links), Trittfrequenz als gleitendes Mittel über", "Level on the ergometer per second (left), cadence as a moving mean over"),
+    ("Puls und Trittfrequenz", "Pulse and cadence"),
+    ("Puls als gleitendes Mittel über __SMOOTH__ Sekunden, Trittfrequenz über __CADENCE__ Sekunden", "Pulse as a moving mean over __SMOOTH__ seconds, cadence over __CADENCE__ seconds"),
     ("Puls im Verlauf", "Pulse over time"), ("Trittfrequenz im Verlauf", "Cadence over time"),
     ("Gleitendes Mittel über __SMOOTH__ Sekunden", "Moving mean over __SMOOTH__ seconds"), ("Gleitendes Mittel über __CADENCE__ Sekunden", "Moving mean over __CADENCE__ seconds"),
     ("Sekunden (rec", "seconds (rec"),
@@ -379,6 +379,7 @@ ENGLISH = [
     ('name: "Trittfrequenz"', 'name: "Cadence"'), ('title("Dauer")', 'title("Duration")'), ("`unter ${n(edges[0] * 100)} %`", "`below ${n(edges[0] * 100)} %`"), ("`ab ${n(edges[last - 1] * 100)} %`", "`from ${n(edges[last - 1] * 100)} %`"),
     ("min (%{customdata[1]} % der Fahrt)", "min (%{customdata[1]} % of the ride)"), ('title("Zeit (min)")', 'title("Time (min)")'), ('title("Anteil der FTP")', 'title("Share of FTP")'),
     (" min ohne Aufzeichnung", " min without recording"),
+    ('name: "Puls"', 'name: "Pulse"'), ("<extra>Puls</extra>", "<extra>Pulse</extra>"), ("<extra>Trittfrequenz</extra>", "<extra>Cadence</extra>"), ("<extra>Stufe</extra>", "<extra>Level</extra>"),
 ]
 
 
@@ -390,7 +391,7 @@ ITALIAN = list(zip((german for german, _ in ENGLISH), [
     "Per livello obiettivo", "Tutte le sezioni con la stessa potenza obiettivo messe insieme", "Registrazioni", "Calorie: lavoro al pedale con un rendimento del", "% di rendimento, come nel registro degli allenamenti.",
     "Voce nel registro degli allenamenti", "Osservazioni", "Valutazione", "Potenza nel tempo", "Effettivo e obiettivo sul tempo pedalato", "Profilo altimetrico",
     "Quota sulla distanza percorsa, velocità sull'asse destro; passa il mouse o il dito sulla curva per tempo, pendenza, potenza e velocità",
-    "Resistenza e cadenza nel tempo", "Livello sull'ergometro al secondo (a sinistra), cadenza come media mobile su", "Polso nel tempo", "Cadenza nel tempo",
+    "Polso e cadenza", "Polso come media mobile su __SMOOTH__ secondi, cadenza su __CADENCE__ secondi", "Polso nel tempo", "Cadenza nel tempo",
     "Media mobile su __SMOOTH__ secondi", "Media mobile su __CADENCE__ secondi", "secondi (rec",
     'registrazion${D.runs.length > 1 ? "i" : "e"}, inizio ${D.runs.map((run) => run.start).join(" e ")}', " · non registrato nel mezzo: ", '"prima" : "dopo"', '"Tempo totale"', "non registrato + ", " registrato`",
     '"Energia totale"', " dal display + ", '"Registrato"', '"Tempo pedalato"', '"Potenza media"', "valore massimo", '"Lavoro"', "circa ${n(D.kcal)} kcal", '"Polso massimo"', "con beta-bloccante",
@@ -414,6 +415,7 @@ ITALIAN = list(zip((german for german, _ in ENGLISH), [
     'name: "Picco"', "Picco %{y:.0f} W", 'name: "Quota"', "pendenza %{customdata[1]:+.1f} %<extra>Quota</extra>", 'name: "Velocità"', "<extra>Velocità</extra>",
     'title("Quota (m s.l.m.)")', 'title("Velocità (km/h)")', 'title("Distanza (km)")', 'name: "Livello"', "livello %{y:.0f}", 'title("Livello")', 'name: "Cadenza"', 'title("Durata")',
     "`sotto il ${n(edges[0] * 100)} %`", "`da ${n(edges[last - 1] * 100)} %`", "min (%{customdata[1]} % del giro)", 'title("Tempo (min)")', 'title("Quota dell\'FTP")', " min senza registrazione",
+    'name: "Polso"', "<extra>Polso</extra>", "<extra>Cadenza</extra>", "<extra>Livello</extra>",
 ]))
 
 
@@ -478,11 +480,7 @@ PAGE = """<!doctype html>
 </section>
 <section class="card"><h2>Leistung im Verlauf</h2><div class="note">Ist und Vorgabe über die gefahrene Zeit</div><div class="plot" id="power"></div></section>
 <section class="card" id="elevation-card"><h2>Höhenprofil</h2><div class="note">Höhe über der gefahrenen Strecke, Tempo auf der rechten Achse; Maus oder Finger über den Verlauf für Zeit, Steigung, Leistung und Tempo</div><div class="plot" id="elevation"></div></section>
-<section class="card" id="resistance-card"><h2>Widerstand und Trittfrequenz über die Zeit</h2><div class="note">Stufe am Ergometer sekundengenau (links), Trittfrequenz als gleitendes Mittel über __CADENCE__ Sekunden (rechts)</div><div class="plot low" id="resistance"></div></section>
-<section class="pair">
-  <div class="card"><h2>Puls im Verlauf</h2><div class="note">Gleitendes Mittel über __SMOOTH__ Sekunden</div><div class="plot low" id="pulse"></div></div>
-  <div class="card"><h2>Trittfrequenz im Verlauf</h2><div class="note">Gleitendes Mittel über __CADENCE__ Sekunden</div><div class="plot low" id="cadence"></div></div>
-</section>
+<section class="card" id="resistance-card"><h2>Puls und Trittfrequenz</h2><div class="note">Puls als gleitendes Mittel über __SMOOTH__ Sekunden, Trittfrequenz über __CADENCE__ Sekunden</div><div class="plot" id="resistance"></div></section>
 <section class="pair">
   <div class="card"><h2>Beste mittlere Leistung je Dauer</h2><div class="note">Höchster Mittelwert, der in dieser Fahrt so lange gehalten wurde</div><div class="plot low" id="curve"></div></div>
   <div class="card"><h2>Zeit je Intensitätsstufe</h2><div class="note">Stufen des Kalenders: Leistung als Anteil der FTP von __FTP__ W</div><div class="plot low" id="zones"></div></div>
@@ -587,13 +585,6 @@ function draw() {
     { name: "Ist", x: D.series.t, y: D.series.power, mode: "lines", connectgaps: false, line: { color: s1, width: 2 }, hovertemplate: "%{y:.0f} W<extra>Ist</extra>" },
     { name: "Vorgabe", x: D.series.t, y: D.series.target, mode: "lines", connectgaps: false, line: { color: s2, width: 2, shape: "hv" }, hovertemplate: "%{y:.0f} W<extra>Vorgabe</extra>" },
   ], { ...base, margin: { ...base.margin, b: 70 }, yaxis: { ...axis, title: title("Leistung (W)"), rangemode: "tozero" } }, config);
-  Plotly.react("pulse", [
-    { x: D.series.t, y: D.series.pulse, mode: "lines", connectgaps: false, line: { color: s1, width: 2 }, hovertemplate: "%{y:.1f} bpm<extra></extra>" },
-  ], { ...base, showlegend: false, yaxis: { ...axis, title: title("Puls (bpm)") } }, config);
-  Plotly.react("cadence", [
-    { x: D.series.t, y: D.series.cadence, mode: "lines", connectgaps: false, line: { color: s1, width: 2 }, hovertemplate: "%{y:.0f} rpm<extra></extra>" },
-  ], { ...base, showlegend: false, yaxis: { ...axis, title: title("Trittfrequenz (rpm)"), range: [50, Math.max(...D.series.cadence.filter((v) => v !== null)) + 5] } }, config);
-
   // One bar per section, placed where and as wide as the section lies in time.
   const mid = D.sections.map((s) => (s.start + s.seconds / 2) / 60), width = D.sections.map((s) => Math.max(s.seconds / 60 - 0.06, 0.05));
   Plotly.react("bars", [
@@ -606,7 +597,6 @@ function draw() {
   ], { ...base, hovermode: "closest", margin: { ...base.margin, b: 70 }, yaxis: { ...axis, title: title("Leistung (W)"), rangemode: "tozero" } }, config);
   // roma rides: the elevation profile (altitude over distance, speed on the right axis) and resistance with cadence
   document.getElementById("elevation-card").hidden = !D.profile.length;
-  document.getElementById("resistance-card").hidden = !D.series.resistance.some((v) => v !== null);
   if (D.profile.length) {
     Plotly.react("elevation", [
       { name: "Höhe", x: D.profile.map((r) => r[0]), y: D.profile.map((r) => r[1]), customdata: D.profile.map((r) => [clock(r[2] * 60), r[5], r[4]]), mode: "lines",
@@ -621,15 +611,12 @@ function draw() {
                    tickfont: { color: s2, size: 12 }, titlefont: { color: s2 } },
          xaxis: { ...axis, title: title("Distanz (km)"), range: [0, D.profile.at(-1)[0]], showgrid: false, hoverformat: ".2f" } }, config);
   }
-  if (D.series.resistance.some((v) => v !== null)) {
-    Plotly.react("resistance", [
-      { name: "Stufe", x: D.series.t, y: D.series.resistance, mode: "lines", connectgaps: false, line: { color: s1, width: 2, shape: "hv" }, hovertemplate: "%{y:.0f}. Stufe<extra></extra>" },
-      { name: "Trittfrequenz", x: D.series.t, y: D.series.cadence, yaxis: "y2", mode: "lines", connectgaps: false, line: { color: s2, width: 2 }, hovertemplate: "%{y:.0f} rpm<extra></extra>" },
-    ], { ...base, margin: { ...base.margin, b: 70, r: 56 }, yaxis: { ...axis, title: title("Stufe"), dtick: 1 },
-         yaxis2: { overlaying: "y", side: "right", showgrid: false, zeroline: false, title: title("Trittfrequenz (rpm)"), rangemode: "tozero",
-                   tickfont: { color: s2, size: 12 }, titlefont: { color: s2 } },
-         xaxis: { ...axis, title: title("Gefahrene Zeit (min)"), range: [0, D.seconds / 60], showgrid: false, hoverformat: ".1f" } }, config);
-  }
+  Plotly.react("resistance", [
+    { name: "Puls", x: D.series.t, y: D.series.pulse, mode: "lines", connectgaps: false, line: { color: css("--step-4"), width: 2 }, hovertemplate: "%{y:.0f} bpm<extra>Puls</extra>" },
+    { name: "Trittfrequenz", x: D.series.t, y: D.series.cadence, yaxis: "y2", mode: "lines", connectgaps: false, line: { color: s1, width: 2 }, hovertemplate: "%{y:.0f} rpm<extra>Trittfrequenz</extra>" },
+  ], { ...base, margin: { ...base.margin, b: 70, r: 56 }, yaxis: { ...axis, title: title("Puls (bpm)"), tickfont: { color: css("--step-4"), size: 12 } },
+       yaxis2: { overlaying: "y", side: "right", showgrid: false, zeroline: false, title: title("Trittfrequenz (rpm)"), tickfont: { color: s1, size: 12 } },
+       xaxis: { ...axis, title: title("Gefahrene Zeit (min)"), range: [0, D.seconds / 60], showgrid: false, hoverformat: ".1f" } }, config);
   // the FTP as a dashed line across the power curve; the intensity steps coloured as in the calendar
   const ftp = { shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: D.ftp, y1: D.ftp, line: { color: s2, width: 2, dash: "dash" } }],
                 annotations: [{ xref: "paper", x: 1, xanchor: "left", y: D.ftp, text: ` FTP ${n(D.ftp)} W`, showarrow: false, font: { color: ink, size: 12 } }] };

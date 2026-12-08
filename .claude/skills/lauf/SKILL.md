@@ -2,7 +2,7 @@
 name: lauf
 description: >
   Report on a ride recorded by the ergometer program and file it in the training log: an
-  HTML page with charts (power against target, pulse, cadence, mean power per section),
+  HTML page with charts (power against target, pulse and cadence together with a separate axis each, mean power per section),
   worked-out remarks and the training-log entry, plus the row in ~/training/training_log.csv.
   Use this whenever the user wants the last ride (or named logs) visualised, summarised,
   judged or stored - "visualisiere den letzten Lauf", "lege in Training ab", "trag den Lauf
