@@ -54,9 +54,10 @@ ROMA_COLUMNS = {"time": "time", "seconds": "seconds", "speed_kmh": "speed", "cad
 
 
 # A ride saved by the Donauinsel page (donauinsel_log_<date>_<time>.csv, German column names, UTF-8 with a byte order mark, one row
-# per second, no target and no resistance level, pulse empty until the strap is read): the same columns under the names of a log.
+# per second, no resistance level, pulse empty until the strap is read; since the page logs the target power as vorgabe_w, the target comes from the log): the same columns under the names of a log.
 DONAU_COLUMNS = {"uhrzeit": "time", "zeit_s": "seconds", "geschwindigkeit_kmh": "speed", "trittfrequenz_upm": "cadence", "strecke_m": "distance",
-                 "leistung_w": "power", "puls_bpm": "heart rate", "hoehe_m_ue_a": "altitude", "steigung_prozent": "grade"}
+                 "leistung_w": "power", "puls_bpm": "heart rate", "hoehe_m_ue_a": "altitude", "steigung_prozent": "grade",
+                 "vorgabe_w": "target"}   # the page's own target power (the slider "Simulierte Leistung", the pace of the other riders); logs before it was written have none
 
 
 def read_log(path: Path) -> list[dict]:
@@ -167,6 +168,9 @@ def analyse(paths: list[Path], temperature: float | None, betablocker: bool, tri
         if target:  # a ride without a target (a free ride, the level set by an app) measured against one given afterwards
             # one section per 5 minutes, so the section chart and tables say something about a ride with a single target
             rows = [row | {"target": target, "lap": int(row["seconds"] // 300)} if not row["target"] else row for row in rows]
+        elif rows and "lap" not in rows[0] and len({row["target"] for row in rows}) == 1 and rows[0]["target"] > 0:
+            # a log with one target all the way (vorgabe_w of a game page): one section per 5 minutes as well
+            rows = [row | {"lap": int(row["seconds"] // 300)} for row in rows]
         start = datetime.fromisoformat(rows[0]["time"])
         runs.append(summary(rows) | {"file": path.name, "start": rows[0]["time"][11:16], "offset": offset,
                                      "pause": (start - previous_end).total_seconds() if previous_end else None})

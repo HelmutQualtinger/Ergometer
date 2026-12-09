@@ -3,18 +3,25 @@ name: donauinsel
 description: >
   Report on a ride of the Donauinsel page (~/Donauinsel/index.html) or the Rome 3D page
   (~/roma/roma3d.html, Live-Ergometer) from the log file the page saved in ~/Downloads
-  (donauinsel_log_*.csv, roma-ride-*.csv), and file it in the training log and the calendar:
+  (donauinsel_log_*.csv, eur_log_*.csv, roma-ride-*.csv), and file it in the training log and the calendar:
   HTML page, row in ~/training/training_log.csv, refreshed calendar. Use this whenever the user
-  says "analysiere den letzten Run am Ergometer / in Donauinsel / Rom", "analyse last
+  says "analysiere den letzten Run am Ergometer / in Donauinsel / EUR / Rom", "analyse last
   donauinsel run", names a log in Downloads, or gives a blood pressure ("bldr 144/84/78") and how
   the ride felt after such a ride. Not for logs/log-*.csv written by ergometer.py (that is the
   lauf skill) and not for Kinomap or Rouvy exports.
 ---
 
-# Donauinsel / Rom
+# Donauinsel / EUR / Rom
 
-`lauf.py` reads both formats as they are (`DONAU_COLUMNS`, `ROMA_COLUMNS`); only the file has to
-be fetched from Downloads first.
+`lauf.py` reads these formats as they are (`DONAU_COLUMNS` for donauinsel_log_*.csv and eur_log_*.csv, `ROMA_COLUMNS`);
+only the file has to be fetched from Downloads first.
+
+**The target power (Vorgabe) comes from the log.** The game pages write it into every row as the last column `vorgabe_w`
+(the slider "Simulierte Leistung", also the pace of the other riders); `lauf.py` takes it as `target`. Use that value, never a
+number from the conversation or the plan: when the two differ (the log said 160 W, the user spoke of 150 W) the log is the
+ride, the plan is only the comparison. With a constant `vorgabe_w` the ride is split into 5-minute sections automatically
+(a changed Vorgabe gives a new section), so the section chart, the tables and the target line fill themselves; `--target`
+is needed only for logs without `vorgabe_w` (older Donauinsel logs, free rides).
 
 ## Steps
 
@@ -35,11 +42,12 @@ be fetched from Downloads first.
    ```
    - `--rr` only when given ("bldr 144/84/78"); the feeling goes into the note in plain words,
      never as a Borg number. `--betablocker` always (see memory).
-   - The note names the page: `Donauinsel (3D-Spiel)` or `Rom 3D Live-Ergometer`, plus
+   - The note names the page: `Donauinsel (3D-Spiel)`, `EUR (3D-Spiel)` or `Rom 3D Live-Ergometer`, plus
      the day, loop or route and, if the user rode against a target, that target.
-   - With a planned power (`--target W`) the ride is split into 5-minute sections.
-   - Write the assessment in German: duration, mean power per 10 minutes, pulse maximum against
-     the abort limit 130, comparison with the day's plan in the latest
+   - The Vorgabe in the note is the log's `vorgabe_w`; name the plan's power separately ("Plan Grundlage 140–150 W, Vorgabe im Spiel 160 W").
+   - `--target W` only for a log without `vorgabe_w`.
+   - Write the assessment in German: duration, mean power against the Vorgabe of the log (difference in W and %), the power of the 5-minute sections against it and how long the first section took to come into the ±10 % band (`reached`), the peak and the section it fell in, pulse maximum against
+     the abort limit 130, comparison with the day's plan (the plan's power is a second number next to the Vorgabe) in the latest
      `~/training/trainingsplan_*.md`, blood pressure against the target (systolic 120-140,
      diastolic 80-85). Run it **with** `--assessment` the first time: a second run with an
      empty or different one overwrites the page, and `--note` of a second run is ignored because
