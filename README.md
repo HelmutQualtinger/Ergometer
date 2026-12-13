@@ -256,7 +256,7 @@ uv run rouvy.py logs/bern1.fit logs/bern2.fit --app MyWhoosh --route Bern --beta
 python3 vorgaben.py   # schreibt logs/vorgaben.html
 ```
 
-`vorgaben.py` zeichnet alle `profiles/vorgabe-*.csv` auf einer Seite als Stufendiagramm mit der FTP (200 W) als Linie, dazu Dauer, mittlere Leistung, Arbeit, Höchstwert und Zeit ab FTP; die Beschreibung jedes Profils ist seine Zeile in der Liste oben. Der Trainingskalender verlinkt oben auf die Seite. Nach einer neuen oder geänderten Vorgabe das Programm noch einmal aufrufen.
+`vorgaben.py` zeichnet alle `profiles/vorgabe-*.csv` auf einer Seite als Stufendiagramm mit der FTP (200 W) als Linie, dazu Dauer, mittlere Leistung, Arbeit in kJ und kcal, Höchstwert und Zeit ab FTP; die Beschreibung jedes Profils ist seine Zeile in der Liste oben. Der Trainingskalender verlinkt oben auf die Seite. Nach einer neuen oder geänderten Vorgabe das Programm noch einmal aufrufen.
 
 ## Puls gegen Leistung
 

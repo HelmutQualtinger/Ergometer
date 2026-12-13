@@ -5,7 +5,7 @@ Usage:
     python3 vorgaben.py
 
 Each chart shows the target power over the profile's time with the FTP as a line; the tiles give
-duration, mean power, work and the time at or above the FTP. The description of each profile is
+duration, mean power, work (kJ and kcal) and the time at or above the FTP. The description of each profile is
 its line in README.md. The page links back to the calendar, which links here.
 """
 
@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 FTP = 200  # watts, as in kalender.py and kinomap.py
+EFFICIENCY = 0.25  # share of the energy turned over that reaches the pedals; as in training_log.csv, lauf.py and kinomap.py
 HERE = Path(__file__).parent
 
 
@@ -43,7 +44,7 @@ def profiles() -> list[dict]:
         spans = list(zip(steps, steps[1:]))
         seconds = steps[-1][0] - steps[0][0]
         work = sum((b[0] - a[0]) * a[1] for a, b in spans)
-        found.append({"name": path.stem.removeprefix("vorgabe-"), "file": path.name, "seconds": seconds, "power": work / seconds, "kj": work / 1000,
+        found.append({"name": path.stem.removeprefix("vorgabe-"), "file": path.name, "seconds": seconds, "power": work / seconds, "kj": work / 1000, "kcal": work / 1000 / 4.185 / EFFICIENCY,
                       "max": max(watt for _, watt in steps), "above": sum(b[0] - a[0] for a, b in spans if a[1] >= FTP),
                       "description": describe(readme, path.name),
                       # The steps as a line that holds each value until the next row; the last row (0 W) ends it.
@@ -93,11 +94,11 @@ const n = (value, digits = 0) => value.toLocaleString("de-DE", { minimumFraction
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, "0")}`;
 const text = (value) => Object.assign(document.createElement("span"), { textContent: value }).innerHTML;
 
-document.getElementById("index").innerHTML = P.map((p) => `<li><a href="#${p.name}">${text(p.name)}</a> – ${clock(p.seconds)} min, Ø ${n(p.power)} W</li>`).join("");
+document.getElementById("index").innerHTML = P.map((p) => `<li><a href="#${p.name}">${text(p.name)}</a> – ${clock(p.seconds)} min, Ø ${n(p.power)} W, ${n(p.kcal)} kcal</li>`).join("");
 document.getElementById("profiles").innerHTML = P.map((p) => `<section class="card" id="${p.name}">
   <h2>${text(p.name)}</h2>
   <div class="facts"><span><b>${clock(p.seconds)}</b> min</span><span>Ø <b>${n(p.power)}</b> W (${n(p.power / FTP * 100)} % FTP)</span>
-    <span><b>${n(p.kj)}</b> kJ</span><span>bis <b>${n(p.max)}</b> W</span><span><b>${clock(p.above)}</b> min ab FTP</span></div>
+    <span><b>${n(p.kj)}</b> kJ</span><span><b>${n(p.kcal)}</b> kcal</span><span>bis <b>${n(p.max)}</b> W</span><span><b>${clock(p.above)}</b> min ab FTP</span></div>
   <div class="note">${text(p.description).replace(/`([^`]*)`/g, "<code>$1</code>")}</div>
   <div class="plot" id="plot-${p.name}"></div></section>`).join("");
 
@@ -128,7 +129,7 @@ def main():
     out = HERE / "logs" / "vorgaben.html"
     out.write_text(PAGE.replace("__FTP__", str(FTP)).replace("__DATA__", json.dumps(found, ensure_ascii=False).replace("</", "<\\/")), encoding="utf-8")
     for p in found:
-        print(f"{p['name']:<22} {p['seconds'] / 60:5.1f} min  {p['power']:4.0f} W  {p['kj']:4.0f} kJ" + ("" if p["description"] else "  (no README line)"))
+        print(f"{p['name']:<22} {p['seconds'] / 60:5.1f} min  {p['power']:4.0f} W  {p['kj']:4.0f} kJ  {p['kcal']:4.0f} kcal" + ("" if p["description"] else "  (no README line)"))
     print(out)
 
 
