@@ -192,8 +192,8 @@ function draw() {
     { type: "bar", x: names, y: D.zones.map((seconds) => seconds / 60), marker: { color: D.zones.map((_, index) => css(`--step-${index + 1}`)) },
       text: D.zones.map((seconds) => clock(seconds)), textposition: "outside", textfont: { color: ink, size: 12 }, cliponaxis: false,
       customdata: D.zones.map((seconds) => [clock(seconds), n(seconds / D.seconds * 100)]), hovertemplate: "%{x}: %{customdata[0]} min (%{customdata[1]} % der Fahrt)<extra></extra>" },
-  ], { ...base, hovermode: "closest", showlegend: false, yaxis: { ...axis, title: title("Zeit (min)"), rangemode: "tozero" },
-       xaxis: { ...axis, title: title("Anteil der FTP"), showgrid: false, type: "category" } }, config);
+  ], { ...base, shapes: [], annotations: [], hovermode: "closest", showlegend: false, yaxis: { ...axis, title: title("Zeit (min)"), rangemode: "tozero" },   // no gap marker: the x axis is not time
+       xaxis: { ...axis, title: title("Anteil der FTP"), showgrid: false, type: "category", automargin: true } }, config);
 }
 draw();
 addEventListener("load", () => document.querySelectorAll(".plot").forEach((plot) => Plotly.Plots.resize(plot)));
