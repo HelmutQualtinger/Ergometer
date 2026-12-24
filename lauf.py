@@ -22,7 +22,7 @@ import json
 import subprocess
 import sys
 from bisect import bisect_left
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from statistics import mean
 
@@ -118,6 +118,14 @@ def smooth(rows: list[dict], key: str, seconds: float, sensor: bool = False) -> 
     return smoothed
 
 
+def read_watch(path: Path) -> dict:
+    """The pulse a watch recorded (.fit, as the Zepp app exports it): local time to the second -> bpm."""
+    from fitparse import FitFile  # only needed with --zepp: uv run --with fitparse python3 lauf.py ...
+    records = (message.get_values() for message in FitFile(str(path)).get_messages("record"))
+    return {r["timestamp"].replace(tzinfo=timezone.utc).astimezone().replace(tzinfo=None): r["heart_rate"]
+            for r in records if r.get("heart_rate")}
+
+
 def summary(rows: list[dict]) -> dict:
     """Duration, work and the usual means of a stretch of samples (time-weighted where it matters)."""
     work = sum(a["power"] * (b["seconds"] - a["seconds"]) for a, b in zip(rows, rows[1:]))
@@ -157,7 +165,8 @@ def trim_idle(rows: list[dict]) -> list[dict]:
     return [row | {"seconds": row["seconds"] - kept[0]["seconds"]} for row in kept]
 
 
-def analyse(paths: list[Path], temperature: float | None, betablocker: bool, trim: bool = False, target: float | None = None) -> dict:
+def analyse(paths: list[Path], temperature: float | None, betablocker: bool, trim: bool = False, target: float | None = None,
+            watch: dict | None = None) -> dict:
     runs, parts, offset, previous_end = [], [], 0.0, None
     series = {"t": [], "power": [], "target": [], "pulse": [], "cadence": [], "resistance": []}
     profile, dist_base = [], 0.0  # roma rides: [km, altitude, minutes, speed, power, grade] per second; distance carried over the logs
@@ -175,6 +184,9 @@ def analyse(paths: list[Path], temperature: float | None, betablocker: bool, tri
         runs.append(summary(rows) | {"file": path.name, "start": rows[0]["time"][11:16], "offset": offset,
                                      "pause": (start - previous_end).total_seconds() if previous_end else None})
         parts += sections(rows, offset)
+        if watch:  # its own curve beside the ergometer's pulse, matched by the time of day
+            beats = [{"seconds": row["seconds"], "watch": watch.get(datetime.fromisoformat(row["time"]).replace(microsecond=0), 0)} for row in rows]
+            series.setdefault("watch", [None] * len(series["t"])).extend(smooth(beats, "watch", SMOOTH_SECONDS, sensor=True))
         if "altitude" in rows[0]:
             profile += [[round(dist_base + row["distance"] / 1000, 4), round(row["altitude"], 1), round((offset + row["seconds"]) / 60, 3),
                          round(row["speed"], 1), round(row["power"]), round(row["grade"], 1)] for row in rows]
@@ -616,7 +628,8 @@ function draw() {
          xaxis: { ...axis, title: title("Distanz (km)"), range: [0, D.profile.at(-1)[0]], showgrid: false, hoverformat: ".2f" } }, config);
   }
   Plotly.react("resistance", [
-    { name: "Puls", x: D.series.t, y: D.series.pulse, mode: "lines", connectgaps: false, line: { color: css("--step-4"), width: 2 }, hovertemplate: "%{y:.0f} bpm<extra>Puls</extra>" },
+    ...(D.series.watch ? [{ name: "Puls Zepp-Uhr", x: D.series.t, y: D.series.watch, mode: "lines", connectgaps: false, line: { color: css("--step-1"), width: 2 }, hovertemplate: "%{y:.0f} bpm<extra>Zepp-Uhr</extra>" }] : []),
+    { name: D.series.watch ? "Puls AX 4000" : "Puls", x: D.series.t, y: D.series.pulse, mode: "lines", connectgaps: false, line: { color: css("--step-4"), width: 2 }, hovertemplate: "%{y:.0f} bpm<extra>Puls</extra>" },
     { name: "Trittfrequenz", x: D.series.t, y: D.series.cadence, yaxis: "y2", mode: "lines", connectgaps: false, line: { color: s1, width: 2 }, hovertemplate: "%{y:.0f} rpm<extra>Trittfrequenz</extra>" },
   ], { ...base, margin: { ...base.margin, b: 70, r: 56 }, yaxis: { ...axis, title: title("Puls (bpm)"), tickfont: { color: css("--step-4"), size: 12 } },
        yaxis2: { overlaying: "y", side: "right", showgrid: false, zeroline: false, title: title("Trittfrequenz (rpm)"), tickfont: { color: s1, size: 12 } },
@@ -661,6 +674,7 @@ def main():
     parser.add_argument("--unrecorded-before", action="store_true", help="the --unrecorded part was ridden before the logs, not after")
     parser.add_argument("--target", type=float, help="a target power in watts for the stretches of the logs that had none (a free ride)")
     parser.add_argument("--trim-idle", action="store_true", help="drop the standing before the first and after the last pedal stroke of each log")
+    parser.add_argument("--zepp", metavar="FIT", help="a .fit of a watch (Zepp export): its pulse as a second curve in the pulse chart; run with uv run --with fitparse")
     parser.add_argument("--assessment-en", action="append", default=[], help="the assessment paragraphs for the English page (--lang en)")
     parser.add_argument("--assessment-it", action="append", default=[], help="the assessment paragraphs for the Italian page (--lang it)")
     parser.add_argument("--lang", choices=["de", "en", "it"], default="de", help="en or it: also write the page in English (ride-<start>.html) or Italian (giro-<start>.html) next to the German one")
@@ -669,7 +683,8 @@ def main():
 
     logs = Path(__file__).with_name("logs")
     paths = [Path(log) for log in args.logs] or [max(logs.glob("log-*.csv"), key=lambda p: p.stat().st_mtime)]
-    result = analyse(paths, args.temperature, args.betablocker, args.trim_idle, args.target)
+    result = analyse(paths, args.temperature, args.betablocker, args.trim_idle, args.target,
+                     read_watch(Path(args.zepp)) if args.zepp else None)
     result["assessment"] = args.assessment
     entry = training_row(result) | {"Kommentar": args.note or DEFAULT_NOTE, "RR_training": args.rr or ""}
     result["entry"], result["entry_new"] = file_in_training(entry, args.rr, args.note) if args.training else (entry, False)
