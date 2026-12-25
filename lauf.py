@@ -187,6 +187,8 @@ def analyse(paths: list[Path], temperature: float | None, betablocker: bool, tri
         if watch:  # its own curve beside the ergometer's pulse, matched by the time of day
             beats = [{"seconds": row["seconds"], "watch": watch.get(datetime.fromisoformat(row["time"]).replace(microsecond=0), 0)} for row in rows]
             series.setdefault("watch", [None] * len(series["t"])).extend(smooth(beats, "watch", SMOOTH_SECONDS, sensor=True))
+            # The highest pulse is the watch's: a strap just put on can send far too high for some seconds.
+            runs[-1]["pulse_max"] = max((beat["watch"] for beat in beats if beat["watch"]), default=runs[-1]["pulse_max"])
         if "altitude" in rows[0]:
             profile += [[round(dist_base + row["distance"] / 1000, 4), round(row["altitude"], 1), round((offset + row["seconds"]) / 60, 3),
                          round(row["speed"], 1), round(row["power"]), round(row["grade"], 1)] for row in rows]
@@ -674,7 +676,7 @@ def main():
     parser.add_argument("--unrecorded-before", action="store_true", help="the --unrecorded part was ridden before the logs, not after")
     parser.add_argument("--target", type=float, help="a target power in watts for the stretches of the logs that had none (a free ride)")
     parser.add_argument("--trim-idle", action="store_true", help="drop the standing before the first and after the last pedal stroke of each log")
-    parser.add_argument("--zepp", metavar="FIT", help="a .fit of a watch (Zepp export): its pulse as a second curve in the pulse chart; run with uv run --with fitparse")
+    parser.add_argument("--zepp", metavar="FIT", help="a .fit of a watch (Zepp export): its pulse as a second curve in the pulse chart, and the highest pulse is taken from it; run with uv run --with fitparse")
     parser.add_argument("--assessment-en", action="append", default=[], help="the assessment paragraphs for the English page (--lang en)")
     parser.add_argument("--assessment-it", action="append", default=[], help="the assessment paragraphs for the Italian page (--lang it)")
     parser.add_argument("--lang", choices=["de", "en", "it"], default="de", help="en or it: also write the page in English (ride-<start>.html) or Italian (giro-<start>.html) next to the German one")
