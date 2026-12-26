@@ -67,7 +67,8 @@ is needed only for logs without `vorgabe_w` (older Donauinsel logs, free rides).
 ## Things to know
 
 - The page has one chart for pulse and cadence (pulse on the left axis, cadence on the right, each
-  with its own range) instead of separate ones; there is no resistance chart. `--lang en` / `--lang it`
+  with its own range) instead of separate ones; a log with resistance levels (Roma, not Donauinsel/EUR/Manhattan)
+  also gets a chart of level and cadence. `--lang en` / `--lang it`
   also write `ride-<start>.html` / `giro-<start>.html` next to the German page, with the assessment
   from `--assessment-en` / `--assessment-it` (without them the German text is used); pass all the
   assessments in the same run, a later run without them overwrites the page.

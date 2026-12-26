@@ -143,7 +143,7 @@ def sections(rows: list[dict], offset: float) -> list[dict]:
         # a new section where the target changes, and in a roma-ride log also at each new lap of the route
         if current and (row is None or row["target"] != current[0]["target"] or row.get("lap") != current[0].get("lap")):
             target = current[0]["target"]
-            if target > 0 and len(current) > 1:
+            if target > 0 and current[-1]["seconds"] - current[0]["seconds"] >= 10:   # not the stub of a lap begun at the very end
                 # How long until the power was within 10 % of the target, coming from below or from above.
                 rising = target > before
                 reached = next((r["seconds"] - current[0]["seconds"] for r in current
@@ -352,6 +352,8 @@ ENGLISH = [
      "Altitude over the distance ridden, speed on the right axis; hover or touch the curve for time, grade, power and speed"),
     ("Puls und Trittfrequenz", "Pulse and cadence"),
     ("Puls als gleitendes Mittel über __SMOOTH__ Sekunden, Trittfrequenz über __CADENCE__ Sekunden", "Pulse as a moving mean over __SMOOTH__ seconds, cadence over __CADENCE__ seconds"),
+    ("Widerstandsstufe und Trittfrequenz", "Resistance level and cadence"),
+    ("Stufe des Ergometers (1 bis 24) wie aufgezeichnet, Trittfrequenz über __CADENCE__ Sekunden", "The ergometer's level (1 to 24) as recorded, cadence over __CADENCE__ seconds"),
     ("Puls im Verlauf", "Pulse over time"), ("Trittfrequenz im Verlauf", "Cadence over time"),
     ("Gleitendes Mittel über __SMOOTH__ Sekunden", "Moving mean over __SMOOTH__ seconds"), ("Gleitendes Mittel über __CADENCE__ Sekunden", "Moving mean over __CADENCE__ seconds"),
     ("Sekunden (rec", "seconds (rec"),
@@ -409,7 +411,8 @@ ITALIAN = list(zip((german for german, _ in ENGLISH), [
     "Per livello obiettivo", "Tutte le sezioni con la stessa potenza obiettivo messe insieme", "Registrazioni", "Calorie: lavoro al pedale con un rendimento del", "% di rendimento, come nel registro degli allenamenti.",
     "Voce nel registro degli allenamenti", "Osservazioni", "Valutazione", "Potenza nel tempo", "Effettivo e obiettivo sul tempo pedalato", "Profilo altimetrico",
     "Quota sulla distanza percorsa, velocità sull'asse destro; passa il mouse o il dito sulla curva per tempo, pendenza, potenza e velocità",
-    "Polso e cadenza", "Polso come media mobile su __SMOOTH__ secondi, cadenza su __CADENCE__ secondi", "Polso nel tempo", "Cadenza nel tempo",
+    "Polso e cadenza", "Polso come media mobile su __SMOOTH__ secondi, cadenza su __CADENCE__ secondi", "Livello di resistenza e cadenza",
+    "Livello dell'ergometro (da 1 a 24) come registrato, cadenza su __CADENCE__ secondi", "Polso nel tempo", "Cadenza nel tempo",
     "Media mobile su __SMOOTH__ secondi", "Media mobile su __CADENCE__ secondi", "secondi (rec",
     'registrazion${D.runs.length > 1 ? "i" : "e"}, inizio ${D.runs.map((run) => run.start).join(" e ")}', " · non registrato nel mezzo: ", '"prima" : "dopo"', '"Tempo totale"', "non registrato + ", " registrato`",
     '"Energia totale"', " dal display + ", '"Registrato"', '"Tempo pedalato"', '"Potenza media"', "valore massimo", '"Lavoro"', "circa ${n(D.kcal)} kcal", '"Polso massimo"', "con beta-bloccante",
@@ -499,6 +502,7 @@ PAGE = """<!doctype html>
 <section class="card"><h2>Leistung im Verlauf</h2><div class="note">Ist und Vorgabe über die gefahrene Zeit</div><div class="plot" id="power"></div></section>
 <section class="card" id="elevation-card"><h2>Höhenprofil</h2><div class="note">Höhe über der gefahrenen Strecke, Tempo auf der rechten Achse; Maus oder Finger über den Verlauf für Zeit, Steigung, Leistung und Tempo</div><div class="plot" id="elevation"></div></section>
 <section class="card" id="resistance-card"><h2>Puls und Trittfrequenz</h2><div class="note">Puls als gleitendes Mittel über __SMOOTH__ Sekunden, Trittfrequenz über __CADENCE__ Sekunden</div><div class="plot" id="resistance"></div></section>
+<section class="card" id="level-card"><h2>Widerstandsstufe und Trittfrequenz</h2><div class="note">Stufe des Ergometers (1 bis 24) wie aufgezeichnet, Trittfrequenz über __CADENCE__ Sekunden</div><div class="plot" id="level"></div></section>
 <section class="pair">
   <div class="card"><h2>Beste mittlere Leistung je Dauer</h2><div class="note">Höchster Mittelwert, der in dieser Fahrt so lange gehalten wurde</div><div class="plot low" id="curve"></div></div>
   <div class="card"><h2>Zeit je Intensitätsstufe</h2><div class="note">Stufen des Kalenders: Leistung als Anteil der FTP von __FTP__ W</div><div class="plot low" id="zones"></div></div>
@@ -635,6 +639,15 @@ function draw() {
     { name: "Trittfrequenz", x: D.series.t, y: D.series.cadence, yaxis: "y2", mode: "lines", connectgaps: false, line: { color: s1, width: 2 }, hovertemplate: "%{y:.0f} rpm<extra>Trittfrequenz</extra>" },
   ], { ...base, margin: { ...base.margin, b: 70, r: 56 }, yaxis: { ...axis, title: title("Puls (bpm)"), tickfont: { color: css("--step-4"), size: 12 } },
        yaxis2: { overlaying: "y", side: "right", showgrid: false, zeroline: false, title: title("Trittfrequenz (rpm)"), tickfont: { color: s1, size: 12 } },
+       xaxis: { ...axis, title: title("Gefahrene Zeit (min)"), range: [0, D.seconds / 60], showgrid: false, hoverformat: ".1f" } }, config);
+  // the resistance level over time with the cadence; the game pages' logs and old logs have none
+  const levelled = D.series.resistance.some((level) => level > 0);
+  document.getElementById("level-card").hidden = !levelled;
+  if (levelled) Plotly.react("level", [
+    { name: "Stufe", x: D.series.t, y: D.series.resistance, mode: "lines", connectgaps: false, line: { color: s2, width: 2, shape: "hv" }, hovertemplate: "%{y:.0f}. Stufe<extra>Stufe</extra>" },
+    { name: "Trittfrequenz", x: D.series.t, y: D.series.cadence, yaxis: "y2", mode: "lines", connectgaps: false, line: { color: s1, width: 2 }, hovertemplate: "%{y:.0f} rpm<extra>Trittfrequenz</extra>" },
+  ], { ...base, margin: { ...base.margin, b: 70, r: 56 }, yaxis: { ...axis, title: title("Stufe"), rangemode: "tozero", tickfont: { color: s2, size: 12 } },
+       yaxis2: { overlaying: "y", side: "right", showgrid: false, zeroline: false, title: title("Trittfrequenz (rpm)"), tickfont: { color: s1, size: 12 }, rangemode: "tozero" },
        xaxis: { ...axis, title: title("Gefahrene Zeit (min)"), range: [0, D.seconds / 60], showgrid: false, hoverformat: ".1f" } }, config);
   // the FTP as a dashed line across the power curve; the intensity steps coloured as in the calendar
   const ftp = { shapes: [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: D.ftp, y1: D.ftp, line: { color: s2, width: 2, dash: "dash" } }],
